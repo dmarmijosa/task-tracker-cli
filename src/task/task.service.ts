@@ -17,23 +17,23 @@ export class TaskService {
   }
 
   addTask(description: string): Task {
-    const task = this.readTask();
+    const tasks = this.readTask();
     const newTask: Task = {
-      id: task.length ? task[task.length - 1].id + 1 : 1,
+      id: tasks.length ? tasks[tasks.length - 1].id + 1 : 1,
       status: 'todo',
       description,
       createdAt: new Date(),
       updatedAt: new Date(),
     };
 
-    task.push(newTask);
-    this.writeTasks(task);
+    tasks.push(newTask);
+    this.writeTasks(tasks);
     return newTask;
   }
 
   mark(id: number, status: TaskStatus): Task | undefined {
     const tasks = this.readTask();
-    const task = tasks.find((t) => t.id === id);
+    const task = tasks.find((candidate) => candidate.id === id);
     if (!task) return undefined;
     if (task.status === status) {
       return task;
@@ -61,9 +61,8 @@ export class TaskService {
 
   updateTask(id: number, description: string): Task | undefined {
     const tasks = this.readTask();
-    const taskIndex = tasks.findIndex((t) => t.id === id);
+    const taskIndex = tasks.findIndex((candidate) => candidate.id === id);
     if (taskIndex === -1) {
-      console.error(`Task with ID ${id} not found.`);
       return undefined;
     }
     tasks[taskIndex] = {
@@ -78,13 +77,11 @@ export class TaskService {
   deleteTask(id: number): boolean {
     const tasks = this.readTask();
     const initialLength = tasks.length;
-    const filteredTasks = tasks.filter((t) => t.id !== id);
+    const filteredTasks = tasks.filter((candidate) => candidate.id !== id);
     if (filteredTasks.length === initialLength) {
-      console.error(`Task with ID ${id} not found.`);
       return false;
     }
     this.writeTasks(filteredTasks);
-    console.log(`Task with ID ${id} deleted successfully.`);
     return true;
   }
   listAll(): void {

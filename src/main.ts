@@ -3,91 +3,99 @@ import { AppModule } from './app.module';
 import { TaskService } from './task/task.service';
 import { TaskStatus } from './task/interfaces/task.interface';
 
-async function bootstrap() {
-  const validStatus = ['todo', 'in-progress', 'done'];
-  const app = await NestFactory.create(AppModule);
-  const taskService = app.get(TaskService);
-  const args = process.argv.slice(2);
-  const command = args[0];
+const usage =
+  'Usage: add <description> | update <id> <description> | delete <id> | mark-done <id> | mark-in-progress <id> | list [todo|in-progress|done]';
+
+function parseTaskId(value: string | undefined): number {
+  const taskId = Number(value);
+  if (!value || !/^[1-9][0-9]*$/.test(value) || !Number.isSafeInteger(taskId)) {
+    throw new Error('The task ID must be a positive integer.');
+  }
+  return taskId;
+}
+
+function parseDescription(value: string | undefined): string {
+  const description = value?.trim();
+  if (!description) throw new Error('The description is required.');
+  return description;
+}
+
+function runCommand(taskService: TaskService, args: string[]): void {
+  const [command, firstArgument, secondArgument] = args;
   switch (command) {
     case 'add': {
-      const description = args[1];
-      if (!description) {
-        console.error('The description is required');
-        break;
-      }
-      const task = taskService.addTask(description);
+      const task = taskService.addTask(parseDescription(firstArgument));
       console.log(`Task added successfully (ID: ${task.id})`);
-      break;
+      return;
     }
     case 'update': {
-      const id = args[1];
-      const description = args[2];
-      if (!description || !id) {
-        console.error('The description or ID is required');
-        break;
-      }
-      const task = taskService.updateTask(+id, description);
-      if (task) {
-        console.log(`Task updated (ID: ${task.id})`);
-        break;
-      } else {
-        console.log(`Task not found`);
-        break;
-      }
+      const taskId = parseTaskId(firstArgument);
+      const task = taskService.updateTask(
+        taskId,
+        parseDescription(secondArgument),
+      );
+      if (!task) throw new Error(`Task with ID ${taskId} not found.`);
+      console.log(`Task updated (ID: ${task.id})`);
+      return;
     }
-    case 'mark-done': {
-      const doneTask = taskService.mark(+args[1], 'done');
-      if (doneTask) {
-        console.log('Marked as done');
-      } else {
-        console.log('Task not found');
-      }
-      break;
-    }
+    case 'mark-done':
     case 'mark-in-progress': {
-      const doneTask = taskService.mark(+args[1], 'in-progress');
-      if (doneTask) {
-        console.log('Marked as in progress');
-      } else {
-        console.log('Task not found');
+      const taskId = parseTaskId(firstArgument);
+      const status: TaskStatus =
+        command === 'mark-done' ? 'done' : 'in-progress';
+      if (!taskService.mark(taskId, status)) {
+        throw new Error(`Task with ID ${taskId} not found.`);
       }
-      break;
+      console.log(
+        status === 'done' ? 'Marked as done' : 'Marked as in progress',
+      );
+      return;
     }
-    case 'list': {
-      const listType = args[1];
-      if (!listType) {
+    case 'list':
+      if (firstArgument === undefined) {
         taskService.listAll();
-        break;
-      }
-      const findList = validStatus.includes(listType);
-      if (!findList) {
-        console.log(
+      } else if (
+        firstArgument === 'todo' ||
+        firstArgument === 'in-progress' ||
+        firstArgument === 'done'
+      ) {
+        taskService.list(firstArgument);
+      } else {
+        throw new Error(
           'Invalid list type. Use: list todo, list done, list in-progress',
         );
-        break;
       }
-      taskService.list(listType as TaskStatus);
-      break;
-    }
+      return;
     case 'delete': {
-      const id = +args[1];
-      if (!id) {
-        console.error('The task ID is required.');
-        break;
+      const taskId = parseTaskId(firstArgument);
+      if (!taskService.deleteTask(taskId)) {
+        throw new Error(`Task with ID ${taskId} not found.`);
       }
-      const deleted = taskService.deleteTask(id);
-      if (deleted) {
-        console.log(`Task with ID ${id} deleted successfully.`);
-      } else {
-        console.log(`Task not found.`);
-      }
-      break;
+      console.log(`Task with ID ${taskId} deleted successfully.`);
+      return;
     }
     default:
-      console.log('Command not found');
-      break;
+      throw new Error(`Command not found. ${usage}`);
   }
-  await app.close();
 }
-void bootstrap();
+
+async function bootstrap(args: string[]): Promise<void> {
+  if (!args.length || args[0] === '--help' || args[0] === '-h') {
+    console.log(usage);
+    return;
+  }
+  const context = await NestFactory.createApplicationContext(AppModule, {
+    logger: false,
+    abortOnError: false,
+  });
+  try {
+    runCommand(context.get(TaskService), args);
+  } finally {
+    await context.close();
+  }
+}
+
+void bootstrap(process.argv.slice(2)).catch((error: unknown) => {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exitCode = 1;
+});
